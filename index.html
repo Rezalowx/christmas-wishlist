@@ -557,24 +557,41 @@
 
         .reserved-row {
             display: flex;
+            flex-direction: column;
             align-items: center;
-            justify-content: space-between;
-            gap: 10px;
+            gap: 6px;
             margin-top: 16px;
-            padding: 12px 14px;
+            padding: 16px;
             border-radius: 14px;
-            background: rgba(127, 214, 189, 0.08);
-            border: 1px dashed rgba(127, 214, 189, 0.35);
+            background: rgba(209, 73, 91, 0.16);
+            border: 2px solid var(--cranberry);
+            text-align: center;
         }
 
         .reserved-label {
             display: inline-flex;
             align-items: center;
-            gap: 8px;
-            color: #9fe3cf;
-            font-weight: 600;
-            font-size: 0.92rem;
+            gap: 10px;
+            color: #ffd9de;
+            font-weight: 800;
+            font-size: 1.2rem;
+            letter-spacing: 0.02em;
+            text-transform: uppercase;
         }
+
+        .reserved-label::before {
+            content: '✕';
+            display: grid;
+            place-items: center;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            background: var(--cranberry);
+            color: white;
+            font-size: 1rem;
+        }
+
+        .reserved-note { color: var(--muted); font-size: 0.9rem; }
 
         .cancel-reservation-btn {
             border: none;
@@ -589,25 +606,61 @@
 
         .cancel-reservation-btn:hover { color: var(--cranberry); }
 
-        .wish-item.reserved .wish-media img,
-        .wish-item.reserved .placeholder { filter: grayscale(0.7) brightness(0.7); }
+        /* Cadeau réservé : grosse croix rouge + tampon, visible de loin */
+        .wish-item.reserved { border-color: rgba(209, 73, 91, 0.55); }
+        .wish-item.reserved .wish-title { color: var(--muted); }
+        .wish-item.reserved .wish-price,
+        .wish-item.reserved .wish-description { opacity: 0.6; }
 
-        .wish-item.reserved .wish-media::before {
-            content: 'Réservé';
+        .wish-item.reserved .wish-media img,
+        .wish-item.reserved .placeholder { filter: grayscale(1) brightness(0.45); }
+
+        .reserved-stamp {
             position: absolute;
+            inset: 0;
             z-index: 2;
-            top: 22px;
-            right: -38px;
-            padding: 6px 48px;
-            transform: rotate(35deg);
-            background: var(--cranberry);
-            color: white;
-            font-size: 0.7rem;
-            font-weight: 700;
-            letter-spacing: 0.15em;
-            text-transform: uppercase;
-            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+            display: grid;
+            place-items: center;
+            pointer-events: none;
         }
+
+        .reserved-stamp svg {
+            position: absolute;
+            width: 78%;
+            height: 78%;
+            filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.5));
+        }
+
+        .reserved-stamp svg line {
+            stroke: #e23b4e;
+            stroke-width: 13;
+            stroke-linecap: round;
+            stroke-dasharray: 130;
+            stroke-dashoffset: 130;
+        }
+
+        .wish-item.visible .reserved-stamp svg line { animation: draw 0.5s var(--ease) forwards; }
+        .wish-item.visible .reserved-stamp svg line + line { animation-delay: 0.3s; }
+
+        .reserved-stamp span {
+            position: relative;
+            padding: 10px 22px;
+            border: 4px solid white;
+            border-radius: 10px;
+            background: #c62f43;
+            color: white;
+            font: 800 clamp(1.3rem, 3vw, 1.7rem) var(--sans);
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            transform: rotate(-8deg) scale(1.8);
+            opacity: 0;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+        }
+
+        .wish-item.visible .reserved-stamp span { animation: stamp 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) 0.65s forwards; }
+
+        @keyframes draw { to { stroke-dashoffset: 0; } }
+        @keyframes stamp { to { opacity: 1; transform: rotate(-8deg) scale(1); } }
 
         /* ---------- Squelettes de chargement ---------- */
         .skeleton {
@@ -1197,6 +1250,9 @@
                 const free = data.filter(item => !item.reserved_by).length;
                 counter.innerHTML = `<strong>${free}</strong> cadeau${free > 1 ? 'x' : ''} encore disponible${free > 1 ? 's' : ''} sur ${data.length}`;
 
+                // Les cadeaux encore disponibles d'abord, les réservés à la fin
+                data.sort((a, b) => !!a.reserved_by - !!b.reserved_by);
+
                 loadedItems = Object.fromEntries(data.map(item => [String(item.id), item]));
                 container.innerHTML = `<div class="wishlist-grid">${data.map(createWishCard).join('')}</div>`;
                 animateCards();
@@ -1229,6 +1285,10 @@
                         ${item.image_url
                             ? `<img src="${esc(item.image_url)}" alt="${esc(item.title)}" loading="lazy" onerror="this.outerHTML='<div class=&quot;placeholder&quot;>🎁</div>'">`
                             : `<div class="placeholder">🎁</div>`}
+                        ${reserved ? `<div class="reserved-stamp" aria-hidden="true">
+                            <svg viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="8" y1="8" x2="92" y2="92"/><line x1="92" y1="8" x2="8" y2="92"/></svg>
+                            <span>Déjà réservé</span>
+                        </div>` : ''}
                     </div>
 
                     <div class="wish-body">
@@ -1242,8 +1302,9 @@
 
                         ${reserved
                             ? `<div class="reserved-row">
-                                   <span class="reserved-label">✓ Déjà réservé</span>
-                                   <button class="cancel-reservation-btn" onclick="cancelReservation('${esc(item.id)}')">Annuler</button>
+                                   <span class="reserved-label">Déjà réservé</span>
+                                   <span class="reserved-note">Quelqu'un s'en occupe déjà, choisis un autre cadeau.</span>
+                                   <button class="cancel-reservation-btn" onclick="cancelReservation('${esc(item.id)}')">C'est moi qui l'ai réservé, annuler</button>
                                </div>`
                             : `<button class="btn reserve-btn" onclick="reserveItem('${esc(item.id)}', event)">Je réserve ce cadeau 🎁</button>`}
                     </div>
